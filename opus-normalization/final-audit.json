@@ -1,0 +1,26 @@
+{
+  "ok": true,
+  "total": 428,
+  "verified": 428,
+  "normalized": 426,
+  "exempt": 2,
+  "backup_policy": "none",
+  "original_backups_present": 0,
+  "fallback_files": 6,
+  "lowpass_counts": {
+    "None": 358,
+    "12000.0": 50,
+    "8000.0": 4,
+    "10000.0": 8,
+    "8000": 6
+  },
+  "before_nonexempt_lufs_min": -15.1,
+  "before_nonexempt_lufs_max": -9.7,
+  "after_nonexempt_lufs_min": -12.2,
+  "after_nonexempt_lufs_max": -10.6,
+  "after_nonexempt_true_peak_max": 2.5,
+  "output_total_bytes": 4047375887,
+  "largest_output_bytes": 57696486,
+  "largest_output_path": "2025年11月10日Tai師父官網答疑.opus",
+  "failures": []
+}

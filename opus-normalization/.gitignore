@@ -1,0 +1,11 @@
+analysis/
+plans/
+rendered/
+verification/
+originals/
+pilot/
+self-test/
+__pycache__/
+pilot_test.py
+*.tmp
+*.copying
