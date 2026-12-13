@@ -1,6 +1,6 @@
 # Opus 音量統一：續跑中心
 
-**目前狀態：428/428 verified，426 檔正規化、2 檔大悲咒豁免，最終稽核無錯誤。** 詳見 [REPORT.md](REPORT.md) 與 [final-audit.json](final-audit.json)。
+**目前狀態：428/428 verified，426 檔正規化、2 檔大悲咒豁免，最終稽核無錯誤。** 舊版輸出的開頭底噪複查已完成：386 檔修正、40 檔無需修正、0 error。詳見 [REPORT.md](REPORT.md)、[opening-noise-repair.json](opening-noise-repair.json) 與 [final-audit.json](final-audit.json)。
 
 ## 範圍與目標
 
@@ -38,11 +38,32 @@ python3 .cursor/skills/opus-loudness-normalization/scripts/opus_normalize.py --w
 # 僅當進度中有 error 時，以低通重試；已 verified 的檔不會重做
 python3 .cursor/skills/opus-loudness-normalization/scripts/opus_normalize.py --workers 3 --retry-errors --lowpass 12000
 
+# 舊版輸出：掃描開頭是否有多餘局部增益（不修改音檔）
+python3 opus-normalization/repair_opening_noise.py --dry-run
+
+# 先在副本上完整渲染與驗證單一音檔，不覆蓋正式檔
+python3 opus-normalization/repair_opening_noise.py --render-only --only '2024年11月11日Tai師父答疑.opus'
+
+# 修正並逐檔驗證所有受影響開頭；已完成且雜湊相符者會跳過
+python3 opus-normalization/repair_opening_noise.py --workers 3
+
+# 僅重試未通過驗收的檔案（自動微調整首增益與限幅，不放宽容差）
+python3 opus-normalization/repair_opening_noise.py --retry-errors --workers 3
+
+# 增益斜坡邊界的合成音訊回歸測試（使用 DSH workspace Python）
+/Users/paul/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/bin/python3 opus-normalization/opening_repair_self_test.py
+
 # 最終逐檔雜湊、無備份政策、快取與驗收稽核
 python3 opus-normalization/final_audit.py
 ```
 
 需要 NumPy 的自我測試請使用 DSH workspace Python。背景工作必須保留 job ID，結束前收集輸出，不得重複啟動同一工作。
+
+## 開頭底噪防護與舊輸出修復
+
+新版正規化在 `speechnorm` 後使用原始、未放大的訊號作為 `sidechaingate` 活動依據；低活動底噪不會因為 speechnorm 的初始 50 倍增益狀態而變大。自我測試包含非零開頭底噪、安靜語音與完全靜音，避免只測數位靜音而漏掉問題。
+
+舊版輸出沒有原始波形備份，因此 `repair_opening_noise.py` 使用仍保留的原始／處理後 EBU R128 frame 快取，只針對開頭原本低於 −45 LUFS、且局部放大超過全首基準增益至少 6 dB 的 0.5 秒區間收回多餘增益。這不是裁切或整段靜音；有字幕時以第一句字幕時間作為額外邊界，無字幕時在第一個明確活躍的原始 frame 停止。衰減不會在校正 frame 結束前提早釋放；相鄰不同衰減量只在下一 frame 平滑轉換。若二次編碼影響整首響度或峰值，程式會閉迴路微調限幅後增益，必要時加強限幅，但不放宽容差。重新檢查整首響度、true peak、時長、聲道、後續語音及雜湊後才原子替換。詳細逐檔結果見 `opening-noise-repair.json`。
 
 ## 驗收條件
 

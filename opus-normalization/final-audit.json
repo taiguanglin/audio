@@ -17,10 +17,10 @@
   "before_nonexempt_lufs_min": -15.1,
   "before_nonexempt_lufs_max": -9.7,
   "after_nonexempt_lufs_min": -12.2,
-  "after_nonexempt_lufs_max": -10.6,
-  "after_nonexempt_true_peak_max": 2.5,
-  "output_total_bytes": 4047375887,
-  "largest_output_bytes": 57696486,
+  "after_nonexempt_lufs_max": -10.7,
+  "after_nonexempt_true_peak_max": 2.4,
+  "output_total_bytes": 4067521106,
+  "largest_output_bytes": 57740302,
   "largest_output_path": "2025年11月10日Tai師父官網答疑.opus",
   "failures": []
 }

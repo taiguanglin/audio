@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-05T23:03:58.834227+00:00",
+  "created_at": "2026-12-13T16:49:29.655373+00:00",
   "total": 428,
   "verified": 428,
   "target_lufs": -7.5,
@@ -17,9 +17,9 @@
   "after_lufs_min": -12.2,
   "after_lufs_max": -7.5,
   "after_nonexempt_lufs_min": -12.2,
-  "after_nonexempt_lufs_max": -10.6,
-  "after_nonexempt_true_peak_max": 2.5,
+  "after_nonexempt_lufs_max": -10.7,
+  "after_nonexempt_true_peak_max": 2.4,
   "fallback_files": 6,
-  "output_total_bytes": 4047375887,
+  "output_total_bytes": 4067521106,
   "errors": {}
 }

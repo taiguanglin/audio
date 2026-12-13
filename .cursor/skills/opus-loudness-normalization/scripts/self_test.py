@@ -13,7 +13,12 @@ root = Path(tempfile.mkdtemp(prefix='run-', dir=BASE))
 sr = 48000
 t = np.arange(sr * 24, dtype=np.float64) / sr
 amplitude = np.where(t < 6, 0.03, np.where(t < 12, 0.006, np.where(t < 16, 0.0, 0.03)))
-samples = (amplitude * np.sin(2 * np.pi * 440 * t) * 32767).astype('<i2')
+samples = amplitude * np.sin(2 * np.pi * 440 * t)
+# Non-zero leading room noise catches speechnorm's initial max-expansion state;
+# an exact-silence-only test cannot reproduce the reported problem.
+rng = np.random.default_rng(20261213)
+samples[:sr * 2] = rng.normal(0.0, 0.00003, sr * 2)
+samples = (np.clip(samples, -1.0, 1.0) * 32767).astype('<i2')
 wav = root / 'input.wav'
 with wave.open(str(wav), 'wb') as f:
     f.setnchannels(1); f.setsampwidth(2); f.setframerate(sr); f.writeframes(samples.tobytes())
@@ -45,6 +50,12 @@ quiet_improvement = statistics.median(quiet_after) - statistics.median(quiet_bef
 assert quiet_improvement >= 6.0, quiet_improvement
 silence_after = [f[1] for f in after['frames'] if 13 <= f[0] <= 15]
 assert statistics.median(silence_after) < -70.0, silence_after
+leading_after = [f[1] for f in after['frames'] if 0.5 <= f[0] <= 1.5]
+assert len(leading_after) == 3, leading_after
+assert statistics.median(leading_after) < -55.0, leading_after
+assert max(leading_after) < -45.0, leading_after
+plan = n.read_json(n.PLANS / (n.file_id('input.opus') + '.json'))
+assert plan['activity_gate_filter'] == n.ACTIVITY_GATE
 second_rel, second_result = n.process_one('input.opus', target, state, lock)
 assert second_result == 'verified-skip', second_result
 assert o.sha256(root / 'input.opus') == output_hash
@@ -54,6 +65,9 @@ report = {'ok': True, 'test_root': str(root), 'first_result': first_result,
     'quiet_segment_improvement_lu': quiet_improvement,
     'after_true_peak_dbtp': after['true_peak_dbtp'],
     'silence_median_momentary_lufs': statistics.median(silence_after),
+    'leading_noise_median_momentary_lufs': statistics.median(leading_after),
+    'leading_noise_max_momentary_lufs': max(leading_after),
+    'activity_gate_filter': plan['activity_gate_filter'],
     'original_sha256': original_hash, 'backup_retained': False, 'output_sha256': output_hash,
     'duration_before': analysis['duration'], 'duration_after': after['duration']}
 o.atomic_json(BASE / 'latest-result.json', report)

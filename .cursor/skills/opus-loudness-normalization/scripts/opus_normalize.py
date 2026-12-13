@@ -22,26 +22,41 @@ def cache_path(rel, directory=WORK / 'analysis'):
 def read_json(path):
     with Path(path).open(encoding='utf-8') as f: return json.load(f)
 
+SPEECHNORM = 'speechnorm=peak=0.125:expansion=50:compression=10:threshold=0.003'
+# The original, unnormalized signal decides whether speech is present. A plain
+# agate after speechnorm cannot do this: its detector would see the boosted noise.
+ACTIVITY_GATE = ('sidechaingate=threshold=0.003:ratio=20:range=0.001:'
+    'attack=5:release=80:detection=rms')
+
 def make_plan(analysis, target):
     frames = analysis['frames']
     if not frames: raise ValueError('no loudness frames')
     base = target - analysis['integrated_lufs']
     local_samples = sum(1 for t, momentary, short in frames
         if momentary >= -50.0 and short >= -65.0 and target - short - 1.0 > base + 0.5)
-    return {'version': 2, 'target_lufs': target, 'requested_base_gain_db': round(base, 3),
+    return {'version': 3, 'target_lufs': target, 'requested_base_gain_db': round(base, 3),
         'activity_floor_lufs': -50.0, 'local_boost_seconds': round(local_samples * 0.5, 1)}
+
+def speech_filter_graph(suffix):
+    return (f'[0:a]asplit=2[activity_key][speech_main];'
+        f'[speech_main]{SPEECHNORM}[speech_normalized];'
+        f'[speech_normalized][activity_key]{ACTIVITY_GATE}[speech_active];'
+        f'[speech_active]{suffix}[audio_out]')
 
 def render(source, temp, analysis, plan):
     target = plan['target_lufs']
     common = f'I={target}:LRA=7:TP=-2.0'
-    pre = 'speechnorm=peak=0.125:expansion=50:compression=10:threshold=0.003'
-    if plan.get('speech_norm_filter') != pre:
+    if (plan.get('speech_norm_filter') != SPEECHNORM or
+            plan.get('activity_gate_filter') != ACTIVITY_GATE):
         plan.pop('loudnorm_measurements', None)
-        plan['speech_norm_filter'] = pre
+        plan['gain_trim_db'] = 0.0
+        plan['speech_norm_filter'] = SPEECHNORM
+        plan['activity_gate_filter'] = ACTIVITY_GATE
     if 'loudnorm_measurements' not in plan:
         measured = subprocess.run(['ffmpeg', '-hide_banner', '-nostdin', '-loglevel', 'info',
-            '-threads', '1', '-i', str(source), '-map', '0:a:0', '-af',
-            f'{pre},loudnorm={common}:print_format=json', '-f', 'null', '-'],
+            '-threads', '1', '-i', str(source), '-filter_complex',
+            speech_filter_graph(f'loudnorm={common}:print_format=json'), '-map', '[audio_out]',
+            '-f', 'null', '-'],
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
         blocks = re.findall(r'\{\s*"input_i".*?\}', measured.stderr, re.S)
         if measured.returncode or not blocks:
@@ -59,12 +74,13 @@ def render(source, temp, analysis, plan):
     if not 0.0625 <= limiter <= 1.0: raise RuntimeError(f'invalid limiter: {limiter}')
     lowpass = plan.get('lowpass_hz')
     tone_control = f',lowpass=f={float(lowpass)}' if lowpass else ''
-    second_filter = (f'{pre},volume={gain}dB{tone_control},'
+    second_filter = (f'volume={gain}dB{tone_control},'
         f'alimiter=limit={limiter}:level=false:attack=5:release=80:latency=true')
     bitrate = min(128000, max(32000, analysis['bit_rate']))
     encoded = subprocess.run(['ffmpeg', '-y', '-hide_banner', '-nostdin', '-loglevel', 'error',
-        '-threads', '1', '-i', str(source), '-map', '0:a:0', '-map_metadata', '0',
-        '-af', second_filter, '-ar', str(analysis['sample_rate']), '-c:a', 'libopus',
+        '-threads', '1', '-i', str(source), '-map_metadata', '0', '-filter_complex',
+        speech_filter_graph(second_filter), '-map', '[audio_out]',
+        '-ar', str(analysis['sample_rate']), '-c:a', 'libopus',
         '-b:a', str(bitrate), '-vbr', 'on', '-compression_level', '10', str(temp)],
         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
     if encoded.returncode or encoded.stderr.strip():
